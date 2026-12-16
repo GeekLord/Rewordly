@@ -8,13 +8,13 @@ Download the archive for your system from the [latest release](https://github.co
 
 | System | Download |
 | --- | --- |
-| Windows 10/11 (Intel or AMD) | `Rewordly-<version>-win-x64.zip` |
+| Windows 11 or supported Windows 10 editions (Intel or AMD) | `Rewordly-<version>-win-x64.zip` |
 | Windows 11 on ARM | `Rewordly-<version>-win-arm64.zip` |
-| macOS 11+ on Apple Silicon | `Rewordly-<version>-osx-arm64.zip` |
-| macOS 11+ on Intel | `Rewordly-<version>-osx-x64.zip` |
+| macOS 15+ on Apple Silicon | `Rewordly-<version>-osx-arm64.zip` |
+| macOS 15+ on Intel | `Rewordly-<version>-osx-x64.zip` |
 | Linux (X11) x64 / ARM64 | `Rewordly-<version>-linux-x64.tar.gz` / `-linux-arm64.tar.gz` |
 
-Each download is a single self-contained app; you do not need to install .NET or anything else. The step-by-step install for each system, including the macOS permission prompts and the Linux helper packages, is in the main README:
+These requirements apply to .NET 10 builds. Each download includes .NET. Check the [supported operating systems](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md) for Windows 10 edition limits and Linux distribution versions. Linux requires X11 and helper packages. See the installation instructions for your system.
 
 - [Windows installation](../README.md#windows-installation)
 - [macOS installation](../README.md#macos-installation)

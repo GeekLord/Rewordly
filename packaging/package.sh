@@ -4,8 +4,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-PUB_DIR="${REPO_ROOT}/pub"
-DIST_DIR="${REPO_ROOT}/dist"
+PUB_DIR="${REWORDLY_OUTPUT_ROOT:-$REPO_ROOT}/pub"
+DIST_DIR="${REWORDLY_OUTPUT_ROOT:-$REPO_ROOT}/dist"
 ASSETS_DIR="${REPO_ROOT}/src/Rewordly.Desktop/Assets"
 PACKAGING_DIR="${REPO_ROOT}/packaging"
 README_FILE="${REPO_ROOT}/README.md"
@@ -54,11 +54,12 @@ for r in osx-x64 osx-arm64; do
     chmod 755 "${APP_DIR}/Contents/MacOS/Rewordly"
 
     cp "${ASSETS_DIR}/Rewordly.icns" "${APP_DIR}/Contents/Resources/"
-    sed -E "/CFBundle(Short)?Version/s#<string>[^<]*</string>#<string>${VERSION}</string>#" "${PACKAGING_DIR}/Info.plist" > "${APP_DIR}/Contents/Info.plist"
+    sed -E "/CFBundle(Short)?Version/s#<string>[^<]*</string>#<string>${VERSION%%-*}</string>#" "${PACKAGING_DIR}/Info.plist" > "${APP_DIR}/Contents/Info.plist"
 
     # Ad-hoc sign macOS bundle
     if command -v codesign >/dev/null 2>&1; then
       codesign --force --deep -s - "${APP_DIR}"
+      codesign --verify --strict --deep "${APP_DIR}"
     elif command -v rcodesign >/dev/null 2>&1; then
       rcodesign sign "${APP_DIR}"
     elif [ -n "${RCODESIGN:-}" ] && [ -x "${RCODESIGN}" ]; then
@@ -87,6 +88,7 @@ for r in linux-x64 linux-arm64; do
     chmod 755 "${TARGET_DIR}/Rewordly"
     cp "${ASSETS_DIR}/icon.png" "${TARGET_DIR}/rewordly.png"
     cp "${PACKAGING_DIR}/rewordly.desktop" "${PACKAGING_DIR}/install-linux.sh" "${README_FILE}" "${TARGET_DIR}/"
+    chmod 755 "${TARGET_DIR}/install-linux.sh"
     [ -f "${LICENSE_FILE}" ] && cp "${LICENSE_FILE}" "${TARGET_DIR}/"
     tar -C "${TMP_DIR}" -czf "${DIST_DIR}/${ARCHIVE_DIR}.tar.gz" "${ARCHIVE_DIR}"
     rm -rf "${TMP_DIR}"

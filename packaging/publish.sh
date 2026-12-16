@@ -5,9 +5,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_PATH="${REPO_ROOT}/src/Rewordly.Desktop/Rewordly.Desktop.csproj"
-PUB_DIR="${REPO_ROOT}/pub"
+PUB_DIR="${REWORDLY_OUTPUT_ROOT:-$REPO_ROOT}/pub"
 
-if [ -d "${HOME}/.dotnet" ] && [[ ":$PATH:" != *":${HOME}/.dotnet:"* ]]; then
+cd "$REPO_ROOT"
+if ! command -v dotnet >/dev/null && [ -x "${HOME}/.dotnet/dotnet" ]; then
   export DOTNET_ROOT="${HOME}/.dotnet"
   export PATH="${DOTNET_ROOT}:${PATH}"
 fi
@@ -36,7 +37,7 @@ for r in "${TARGETS[@]}"; do
     -p:EnableCompressionInSingleFile=true \
     -p:DebugType=none \
     -p:EnableWindowsTargeting=true \
-    ${VERSION:+"-p:Version=${VERSION}"} \
+    ${VERSION:+"-p:DesktopVersion=${VERSION}"} \
     -o "${PUB_DIR}/${r}"
   echo "==> Published ${r} successfully."
 done

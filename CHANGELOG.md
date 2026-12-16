@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop now includes the .NET 10 runtime. The minimum supported macOS version is 15. Check the updated Windows and Linux requirements before upgrading.
+- Rewordly.Core 3.0.0 targets `net10.0` only. It now uses a separate version from Desktop.
+- Manual release runs now verify all six archives and test the Core package before any optional publication.
+- CI uses the SDK from `global.json`. Dependabot checks NuGet packages and GitHub Actions weekly.
+
 ## [2.2.0] - 2026-11-18
 
 ### Added

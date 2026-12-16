@@ -46,7 +46,7 @@ foreach ($target in $Targets) {
         '-p:EnableWindowsTargeting=true',
         '-o', $outDir
     )
-    if ($Version) { $args += "-p:Version=$Version" }
+    if ($Version) { $args += "-p:DesktopVersion=$Version" }
     
     & dotnet @args
     if ($LASTEXITCODE -ne 0) {

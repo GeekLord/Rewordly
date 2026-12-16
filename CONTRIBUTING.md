@@ -6,15 +6,15 @@ This document explains how to contribute to the Rewordly project. Rewordly is de
 
 ## Prerequisites
 
-- .NET 8.0 SDK or later
+- .NET 10 SDK 10.0.405 or a later stable patch in the 10.0.4xx band. Check `dotnet --version` against [global.json](global.json) from the repository root.
 - Git command-line client
 - Code editor (Visual Studio, JetBrains Rider, or Visual Studio Code with C# Dev Kit)
 
 ## Recommended Tools per Operating System
 
-- **Windows:** Visual Studio 2022 or .NET CLI.
+- **Windows** — Use the .NET 10 CLI or a compatible Visual Studio version.
 - **macOS:** Xcode command-line tools (`xcode-select --install`) and .NET CLI.
-- **Linux:** .NET CLI, `libsecret-tools`, `xdotool`, `xclip`, and `espeak-ng`.
+- **Linux** — Use the .NET CLI and the [X11 libraries and helper packages](README.md#linux-installation).
 
 ## Code of Conduct
 
@@ -42,7 +42,7 @@ Maintain professional communication. Respect other contributors and follow court
 
 4. Run the automated test suite:
    ```bash
-   dotnet test tests/Rewordly.Tests/Rewordly.Tests.csproj
+   dotnet test Rewordly.sln -c Release
    ```
    **Expected result:** All test assertions pass.
 
@@ -53,6 +53,8 @@ Maintain professional communication. Respect other contributors and follow court
    **Expected result:** The Rewordly application starts and shows the tray icon.
 
 ## Code Conventions
+
+Keep the Core package version independent of Desktop. For release checks, use the [read-only dry run](README.md#verify-a-release-without-publishing).
 
 - Keep `src/Rewordly.Core` independent of UI libraries.
 - Put all OS-specific API logic in `src/Rewordly.Desktop/Platform`.
