@@ -69,6 +69,7 @@ internal sealed class ChatWindow : Window
 
         AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
+            if (BusyWindow.HandleOwnerKey(this, e)) return;
             if (Ui.Mod(e) && e.Key == Key.Enter) { e.Handled = true; _ = SendAsync(); }
             else if (e.Key == Key.Escape) Close();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -92,7 +93,7 @@ internal sealed class ChatWindow : Window
         _status.Text = "Waiting for the reply…";
         try
         {
-            var r = await _app.RunWithBusyAsync(prompt, "Chat");
+            var r = await _app.RunWithBusyAsync(prompt, "Chat", owner: this);
             if (r == null) return;
             var answer = TextUtil.CleanModelOutput(r.Text);
             _reply.Text = answer;

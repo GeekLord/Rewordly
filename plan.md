@@ -122,13 +122,14 @@ Manual workflow runs default to verification only. An explicit publication reque
 
 The Windows checks found a bitmap restoration defect. PR 1 now includes the typed clipboard migration and the first desktop tests from PR 2. Avalonia remains at 11.3.23.
 
-- The Windows Release build passed with zero warnings. All 51 Core tests and seven desktop tests passed. The local single-file build passed background startup and second-instance Chat forwarding.
-- A Windows test application used the Desktop source and isolated settings. It verified tray pause and resume, shortcut handlers, menu placement, cancellation, and speech playback. It restored plain text, HTML, RTF, bitmap pixels, and a two-file list. A newer copy survived delayed restoration.
-- A test field that retained its selection passed focus return and replacement. One capture repeat received an extra keystroke before Copy. Repeat the test in an external editor.
-- Light and dark previews rendered Hindi text and long model names. The test checked initial focus and accessible names. A 192 DPI render does not verify Windows display scaling.
-- The existing startup entry points to an executable with `--background`. The test did not change that entry or sign out.
+- The Windows Release build passed with zero warnings. All 51 Core tests and 13 desktop tests passed. The single-file build passed background startup and second-instance Chat forwarding.
+- The original package disabled COM and could not load Windows speech. The corrected executable listed nine voices. Play, pause, resume, and completion worked. A regression test checks the Desktop runtime configuration separately from the test host.
+- At 125% Windows scaling, the packaged app displayed light and dark themes and Hindi text. Checks covered Tab, arrow keys, Ctrl+Enter, Escape, and accessible control names. Cancel and Escape stopped requests without closing Chat. Settings closed without saving.
+- A local provider simulated slow responses and HTTP 400 errors. New clipboard data survived successful completion, cancellation, and failure. Chat retained the draft and accepted a retry.
+- A test application used the Desktop source to check tray handlers, shortcut handlers, menu position, and long labels. A separate editor verified focus return and replacement with Ctrl+Enter. Paste restored HTML, RTF, a bitmap, and two files. A copy immediately after paste survived delayed restoration.
+- The existing sign-in entry starts version 2.2.0 with `--background`. The test did not change that entry or sign out.
 
-**Open before merge.** Use the packaged app for the remaining desktop checks. On Windows, verify both physical shortcuts, tray interaction, and replacement in an external editor. Check concurrent copies during success, cancellation, and failure. Verify keyboard navigation, screen reader output, Windows scaling, and startup at sign-in. The native macOS and Linux X11 checklists also remain open.
+**Open before merge.** Test both physical shortcuts with the packaged app, including pause and resume from the Windows tray. Confirm menu placement and paste from that flow. The keyboard hook ignores simulated keys. Verify screen reader speech and startup at sign-in. The native macOS and Linux X11 checklists also remain open.
 
 ## PR 2 — Clipboard migration on Avalonia 11
 

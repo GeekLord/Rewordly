@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Windows speech can load installed voices in the packaged app. Listen keeps playback controls visible and preserves keyboard focus.
+- Chat and Preview keep Cancel visible during requests. Escape cancels the request without closing the editor. Escape also dismisses Settings.
+- Returning to the original editor restores the original paste target. Rewordly warns if the clipboard could not be restored after paste.
 - Clipboard restoration now preserves Windows bitmaps. A delayed restore after paste skips newer Windows clipboard content.
 - On Windows, Rewordly checks the target window before it sends the paste shortcut.
 - Icon buttons expose their labels to accessibility tools. Long model names no longer hide the result heading.

@@ -264,6 +264,7 @@ internal sealed class SettingsWindow : Window
         };
         var save = Ui.Btn("Save", SaveAndClose, primary: true, icon: "CheckmarkCircle");
         var cancel = Ui.Btn("Cancel", Close);
+        cancel.IsCancel = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 4, 4, 8), Children = { save, cancel } };
         Content = Ui.Framed(Ui.Header("Settings", "Choose your AI provider and model, shortcuts and prompts", "Settings"), Ui.Rows("*,Auto", tabs, buttons));
 

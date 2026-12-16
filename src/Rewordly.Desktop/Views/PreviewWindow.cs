@@ -16,7 +16,7 @@ internal sealed class PreviewWindow : Window
     private readonly PromptPair _prompt;
     private readonly WindowFocus.Target _target;
     private WindowFocus.Target _pasteTarget;
-    private bool _keepOpenAfterPaste;
+    private bool KeepOpenAfterPaste => _pasteTarget != _target;
     private string _baseResult;
 
     internal readonly TextBox Original, Result;
@@ -66,7 +66,7 @@ internal sealed class PreviewWindow : Window
         ModelBox.SelectedIndex = 0;
         ToolTip.SetTip(ModelBox, "Model used by Regenerate and Translate result.");
         var m = Os.ModLabel;
-        ToolTip.SetTip(PasteButton, $"Paste into the window you copied from, replacing the selection ({m}+Enter). Click into another window first to paste there instead.");
+        UpdatePasteButton();
         ToolTip.SetTip(CopyButton, "Copy the result to the clipboard without pasting it.");
         ToolTip.SetTip(RegenButton, $"Ask the AI again with the model chosen below ({m}+R).");
         Status = Ui.Text($"{info.Elapsed.TotalSeconds:0.0}s · {info.Model}", muted: true);
@@ -105,6 +105,7 @@ internal sealed class PreviewWindow : Window
 
         AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
+            if (BusyWindow.HandleOwnerKey(this, e)) return;
             if (e.Key == Key.Escape) Close();
             else if (Ui.Mod(e) && e.Key == Key.Enter) { e.Handled = true; _ = PasteAsync(); }
             else if (Ui.Mod(e) && e.Key == Key.R) { e.Handled = true; _ = RegenerateAsync(); }
@@ -140,11 +141,17 @@ internal sealed class PreviewWindow : Window
     {
         if (!IsVisible) return;
         var fg = WindowFocus.Capture();
-        if (fg.IsEmpty || WindowFocus.IsOwn(fg) || fg == _target) return;
+        if (fg.IsEmpty || WindowFocus.IsOwn(fg) || fg == _pasteTarget) return;
         _pasteTarget = fg;
-        _keepOpenAfterPaste = true;
-        Ui.SetLabel(PasteButton, "Paste into other window");
-        ToolTip.SetTip(PasteButton, "Paste into the window you last clicked. Rewordly stays open so you can paste again.");
+        UpdatePasteButton();
+    }
+
+    private void UpdatePasteButton()
+    {
+        Ui.SetLabel(PasteButton, KeepOpenAfterPaste ? "Paste into other window" : "Paste and replace");
+        ToolTip.SetTip(PasteButton, KeepOpenAfterPaste
+            ? "Paste into the window you last clicked. Rewordly stays open so you can paste again."
+            : $"Paste into the window you copied from, replacing the selection ({Os.ModLabel}+Enter). Click into another window first to paste there instead.");
     }
 
     private async Task PasteAsync()
@@ -152,7 +159,7 @@ internal sealed class PreviewWindow : Window
         var text = Result.Text ?? "";
         if (string.IsNullOrWhiteSpace(text)) { await Dialog.InfoAsync("Rewordly", "There is no text to paste."); return; }
         if (!await _app.PasteIntoAsync(_pasteTarget, text, hideFirst: this)) return;
-        if (_keepOpenAfterPaste) Show(); else Close();
+        if (KeepOpenAfterPaste) Show(); else Close();
     }
 
     private async Task CopyAsync()
@@ -173,7 +180,7 @@ internal sealed class PreviewWindow : Window
         SetBusy(true);
         try
         {
-            var r = await _app.RunWithBusyAsync(_prompt, "Regenerating", ChosenModel);
+            var r = await _app.RunWithBusyAsync(_prompt, "Regenerating", ChosenModel, this);
             if (r == null) return;
             _baseResult = TextUtil.CleanModelOutput(r.Text, _original);
             Result.Text = _baseResult;
@@ -194,7 +201,7 @@ internal sealed class PreviewWindow : Window
         try
         {
             var prompt = Prompts.BuildRetranslate(_app.Settings, lang, source);
-            var r = await _app.RunWithBusyAsync(prompt, $"Translating into {lang}", ChosenModel);
+            var r = await _app.RunWithBusyAsync(prompt, $"Translating into {lang}", ChosenModel, this);
             if (r == null) return;
             Result.Text = TextUtil.CleanModelOutput(r.Text, source);
             BackButton.IsVisible = true;

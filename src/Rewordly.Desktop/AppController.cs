@@ -313,19 +313,33 @@ internal sealed class AppController
     }
 
     /// <summary>Calls the AI with a small working popup. Returns null if cancelled or failed (errors are shown).</summary>
-    public async Task<AiResult?> RunWithBusyAsync(PromptPair prompt, string title, string? modelOverride = null)
+    public async Task<AiResult?> RunWithBusyAsync(PromptPair prompt, string title, string? modelOverride = null, Window? owner = null)
     {
         if (_busy) return null;
+        using var cts = new CancellationTokenSource();
+        var busy = new BusyWindow(title, Display(modelOverride ?? Settings.Active.Model), cts.Cancel);
+        Ui.PlaceNearPointer(busy, 340, 70, dx: 14, dy: 14);
         _busy = true;
-        _cts = new CancellationTokenSource();
-        var cts = _cts;
-        var busy = new BusyWindow(title, Display(modelOverride ?? Settings.Active.Model), () => cts.Cancel());
-        busy.Show();
-        try { return await CompleteAsync(prompt, cts.Token, modelOverride); }
+        _cts = cts;
+        try
+        {
+            busy.ShowFor(owner);
+            return await CompleteAsync(prompt, cts.Token, modelOverride);
+        }
         catch (OperationCanceledException) { return null; }
-        catch (AiException ex) { busy.Close(); await Dialog.InfoAsync("Rewordly", ex.Message); return null; }
-        catch (Exception ex) { Log.Error("ai", ex); busy.Close(); await Dialog.InfoAsync("Rewordly", ex.Message); return null; }
-        finally { busy.Close(); _busy = false; }
+        catch (Exception ex)
+        {
+            if (ex is not AiException) Log.Error("ai", ex);
+            busy.Finish();
+            await Dialog.InfoAsync("Rewordly", ex.Message);
+            return null;
+        }
+        finally
+        {
+            _cts = null;
+            _busy = false;
+            busy.Finish();
+        }
     }
 
     public Task<AiResult> CompleteAsync(PromptPair prompt, CancellationToken ct, string? modelOverride = null)
@@ -345,6 +359,7 @@ internal sealed class AppController
             using var snap = Settings.RestoreClipboard ? await Clipboard.SnapshotAsync() : null;
             await Clipboard.SetTextAsync(text);
             var version = Clipboard.Version;
+            bool pasteSent = false;
             try
             {
                 hideFirst.Hide();
@@ -354,12 +369,23 @@ internal sealed class AppController
                 if (version != Clipboard.Version || (Os.IsWindows && WindowFocus.Capture() != target))
                     throw new InvalidOperationException("The clipboard or target window changed. Try again.");
                 Input.SendPaste();
+                pasteSent = true;
                 await Task.Delay(500); // let the app read the clipboard before restoring it
                 return true;
             }
             finally
             {
-                if (snap != null) await snap.RestoreAsync(version);
+                if (snap != null)
+                {
+                    try { await snap.RestoreAsync(version); }
+                    catch (Exception ex)
+                    {
+                        Log.Error("paste.restore", ex);
+                        Toast.Show(pasteSent
+                            ? "Rewordly sent Paste but could not restore the clipboard. Check the text before pasting again."
+                            : "Rewordly could not restore the clipboard.", warning: true);
+                    }
+                }
             }
         }
         catch (Exception ex)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
@@ -16,6 +17,18 @@ namespace Rewordly.Desktop.Tests;
 
 public class DesktopTests
 {
+    [Fact]
+    public void DesktopRuntimeDoesNotDisableComRequiredForWindowsSpeech()
+    {
+        // The test host has its own runtime settings. Inspect the actual app configuration.
+        var path = Path.Combine(AppContext.BaseDirectory, "Rewordly.runtimeconfig.json");
+        using var config = JsonDocument.Parse(File.ReadAllText(path));
+        var runtime = config.RootElement.GetProperty("runtimeOptions");
+        if (runtime.TryGetProperty("configProperties", out var properties) &&
+            properties.TryGetProperty("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out var enabled))
+            Assert.True(enabled.GetBoolean(), "Windows speech requires built-in COM interop.");
+    }
+
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<Application>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
 
@@ -99,6 +112,62 @@ public class DesktopTests
         await clipboard.SetDataAsync(data);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SnapshotAsync());
         Assert.Equal(new byte[] { 1, 2 }, await clipboard.TryGetValueAsync(format));
+    }
+
+    [AvaloniaFact]
+    public void ProgressStaysWithItsOwnerAndCancelsOnce()
+    {
+        var owner = new Window { Topmost = true };
+        owner.Show();
+        int cancellations = 0;
+        var busy = new BusyWindow("Chat", "local", () => cancellations++);
+        busy.ShowFor(owner);
+        try
+        {
+            Assert.Same(owner, busy.Owner);
+            busy.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Assert.Equal(1, cancellations);
+            busy.Close();
+            Assert.Equal(1, cancellations);
+        }
+        finally { owner.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Key.Escape, 1)]
+    [InlineData(Key.Enter, 0)]
+    public void ProgressPreventsOwnerShortcutsUntilFinished(Key key, int expected)
+    {
+        var owner = new Window();
+        owner.Show();
+        int cancellations = 0;
+        var busy = new BusyWindow("Chat", "local", () => cancellations++);
+        busy.ShowFor(owner);
+        try
+        {
+            var e = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key };
+            Assert.True(BusyWindow.HandleOwnerKey(owner, e));
+            Assert.Equal(expected, cancellations);
+            busy.Finish();
+            Assert.True(owner.IsVisible);
+            Assert.False(BusyWindow.HandleOwnerKey(owner, e));
+        }
+        finally { owner.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyUserDismissalCancelsPendingWork(bool completed)
+    {
+        int cancellations = 0;
+        var busy = new BusyWindow("Improve", "local", () => cancellations++);
+        busy.ShowFor(null);
+        if (completed) busy.Finish();
+        else busy.Close();
+        busy.Finish();
+        Assert.False(busy.IsVisible);
+        Assert.Equal(completed ? 0 : 1, cancellations);
     }
 
     [AvaloniaFact]

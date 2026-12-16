@@ -22,12 +22,23 @@ internal sealed class SpeechWindow : Window
     public SpeechWindow(string text)
     {
         Ui.Prepare(this, "Rewordly – Listen", 640, 440);
+        // Chat and Preview are topmost. Keep the playback controls visible above them.
+        Topmost = true;
         _box = Ui.Area(TextUtil.NormalizeBlankLines(text), readOnly: true);
+        _box.IsInactiveSelectionHighlightEnabled = true;
+        _box.ClearSelectionOnLostFocus = false;
         _voices = new ComboBox { MinWidth = 300, Margin = new Thickness(0, 0, 8, 6) };
         _rate = new Slider { Minimum = -5, Maximum = 5, Value = 0, Width = 160, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 0, 12, 0) };
         Avalonia.Automation.AutomationProperties.SetName(_box, "Text to read aloud");
         Avalonia.Automation.AutomationProperties.SetName(_voices, "Voice");
         Avalonia.Automation.AutomationProperties.SetName(_rate, "Speed");
+        _rate.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<Button>("PART_DecreaseButton") is { } down)
+                Avalonia.Automation.AutomationProperties.SetName(down, "Decrease speed");
+            if (e.NameScope.Find<Button>("PART_IncreaseButton") is { } up)
+                Avalonia.Automation.AutomationProperties.SetName(up, "Increase speed");
+        };
         _play = Ui.Btn("Play", PlayPause, primary: true, icon: "Play");
         var stop = Ui.Btn("Stop", Stop, icon: "Stop", hue: "Muted");
         _info = Ui.Text("", muted: true);
@@ -63,11 +74,16 @@ internal sealed class SpeechWindow : Window
 
         AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
+            if (_voices.IsDropDownOpen) return;
             if (e.Key == Key.Escape) Close();
-            else if (e.Key == Key.Space) { e.Handled = true; PlayPause(); }
+            else if (e.Key == Key.Space && _play.IsEnabled && e.Source is not (Button or ComboBox))
+            {
+                e.Handled = true;
+                PlayPause();
+            }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) => _speaking?.Stop();
-        Opened += (_, _) => { if (_play.IsEnabled) PlayPause(); };
+        Opened += (_, _) => { _box.Focus(); if (_play.IsEnabled) PlayPause(); };
     }
 
     private void PlayPause()
@@ -77,8 +93,8 @@ internal sealed class SpeechWindow : Window
             if (_speaking == null)
             {
                 var s = _tts.Speak(_box.Text ?? "", _voices.SelectedItem as Voice, (int)_rate.Value);
-                s.Completed += () => Dispatcher.UIThread.Post(Finished);
-                s.Progress += (pos, len) => Dispatcher.UIThread.Post(() => Highlight(pos, len));
+                s.Completed += () => Dispatcher.UIThread.Post(() => { if (_speaking == s) Finished(); });
+                s.Progress += (pos, len) => Dispatcher.UIThread.Post(() => { if (_speaking == s) Highlight(pos, len); });
                 _speaking = s; _paused = false; SetPlay(_tts.CanPause ? "Pause" : "Playing…", _tts.CanPause ? "Pause" : "Speaker2");
             }
             else if (!_tts.CanPause) return;
@@ -106,7 +122,6 @@ internal sealed class SpeechWindow : Window
     {
         var t = _box.Text ?? "";
         if (start < 0 || start + length > t.Length) return;
-        _box.Focus();
         _box.SelectionStart = start;
         _box.SelectionEnd = start + length;
     }
