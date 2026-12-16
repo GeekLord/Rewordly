@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Manual release runs now verify all six archives and test the Core package before any optional publication.
 - CI uses the SDK from `global.json`. Dependabot checks NuGet packages and GitHub Actions weekly.
 
+### Fixed
+
+- Clipboard restoration now preserves Windows bitmaps. A delayed restore after paste skips newer Windows clipboard content.
+- On Windows, Rewordly checks the target window before it sends the paste shortcut.
+- Icon buttons expose their labels to accessibility tools. Long model names no longer hide the result heading.
+
 ## [2.2.0] - 2026-11-18
 
 ### Added

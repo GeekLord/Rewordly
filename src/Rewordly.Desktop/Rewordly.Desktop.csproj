@@ -33,5 +33,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Rewordly.Core/Rewordly.Core.csproj" />
+    <InternalsVisibleTo Include="Rewordly.Desktop.Tests" />
   </ItemGroup>
 </Project>

@@ -116,11 +116,23 @@ Manual workflow runs default to verification only. An explicit publication reque
 - A separate stamping test preserved Core 3.0.0. Windows read a synthetic DPAPI key and prompt override saved by the .NET 8 build.
 - The packaged Linux x64 app started under WSLg with the X11 libraries. The Windows x64 package started with isolated settings. After the existing app closed, a second launch opened Chat in the first instance and exited without pipe errors.
 - Both workflows passed actionlint. Dependabot alerts were disabled at review time. The weekly update configuration does not change that repository setting.
-- Pending checks include hosted CI with `all_os`, native Apple signature verification, and the full desktop checklist. No remote publication or permission test ran.
+- [Hosted CI before the desktop fixes](https://github.com/GeekLord/Rewordly/actions/runs/49779289104) passed 51 tests on each OS. It compiled six targets and verified both Mac signatures.
+
+### Windows desktop follow-up on 2026-12-16
+
+The Windows checks found a bitmap restoration defect. PR 1 now includes the typed clipboard migration and the first desktop tests from PR 2. Avalonia remains at 11.3.23.
+
+- The Windows Release build passed with zero warnings. All 51 Core tests and seven desktop tests passed. The local single-file build passed background startup and second-instance Chat forwarding.
+- A Windows test application used the Desktop source and isolated settings. It verified tray pause and resume, shortcut handlers, menu placement, cancellation, and speech playback. It restored plain text, HTML, RTF, bitmap pixels, and a two-file list. A newer copy survived delayed restoration.
+- A test field that retained its selection passed focus return and replacement. One capture repeat received an extra keystroke before Copy. Repeat the test in an external editor.
+- Light and dark previews rendered Hindi text and long model names. The test checked initial focus and accessible names. A 192 DPI render does not verify Windows display scaling.
+- The existing startup entry points to an executable with `--background`. The test did not change that entry or sign out.
+
+**Open before merge.** Use the packaged app for the remaining desktop checks. On Windows, verify both physical shortcuts, tray interaction, and replacement in an external editor. Check concurrent copies during success, cancellation, and failure. Verify keyboard navigation, screen reader output, Windows scaling, and startup at sign-in. The native macOS and Linux X11 checklists also remain open.
 
 ## PR 2 — Clipboard migration on Avalonia 11
 
-Migrate `Platform/ClipboardService.cs` while Avalonia remains at 11.3.23. Correct the nullability warnings in that file and `Views/PreviewWindow.cs`.
+PR 1 migrated `Platform/ClipboardService.cs` and resolved the nullability warnings. Complete the cross-platform restoration and test coverage below before the Avalonia upgrade.
 
 | Existing API | Replacement |
 |---|---|
@@ -135,7 +147,7 @@ Migrate `Platform/ClipboardService.cs` while Avalonia remains at 11.3.23. Correc
 - Distinguish an empty clipboard from a failed snapshot. If capture fails, leave the clipboard intact.
 - Read and classify the current content before clearing it. Keep the stale-selection check for double copy. Preserve Linux PRIMARY text selection.
 - Serialize overlapping captures. Restore in a cleanup path only when Rewordly still owns the temporary clipboard content.
-- Introduce desktop tests for capture, focus, restoration, timeouts, and cancellation. Include them in the solution and both CI and Release test runs from this PR. Use test doubles for clipboard and input operations. Keep OS-specific APIs in Desktop.
+- Extend `Rewordly.Desktop.Tests` to cover capture, focus, timeouts, and cancellation. The solution already runs the initial tests in CI and Release. Verify clipboard ownership on macOS and X11. The Windows implementation uses the clipboard sequence number. Keep OS-specific APIs in Desktop.
 
 **Acceptance.** The solution builds without the eight baseline warnings. Test mixed formats, failed reads, a stale selection, and a user copying new data during paste. Run the desktop checklist.
 

@@ -97,12 +97,14 @@ The requirements below apply to .NET 10 builds. For an earlier download, check t
 | Action | Windows | macOS | Linux (X11) |
 | --- | --- | --- | --- |
 | Primary trigger | `Ctrl+C` twice (hold `Ctrl`) | `Cmd+C` twice (hold `Cmd`) | `Ctrl+C` twice (hold `Ctrl`) |
-| Alternative trigger (keeps clipboard unchanged) | `Ctrl+Insert` | `Ctrl+Cmd+C` | `Ctrl+Alt+C` (requires `xclip` or `xsel`) |
+| Alternative trigger | `Ctrl+Insert` | `Ctrl+Cmd+C` | `Ctrl+Alt+C` (requires `xclip` or `xsel`) |
 | Paste and replace result | `Ctrl+Enter` | `Cmd+Enter` | `Ctrl+Enter` |
 | Regenerate result | `Ctrl+R` | `Cmd+R` | `Ctrl+R` |
 
 > [!NOTE]
 > You can configure the trigger interval in Settings. The default interval is 800 milliseconds.
+> To preserve clipboard content with the alternative shortcut, enable clipboard restoration in Settings.
+> Some editors clear the selection when they lose focus. In those editors, use **Copy**, select the text again, and paste manually.
 
 ## Installation Procedures
 

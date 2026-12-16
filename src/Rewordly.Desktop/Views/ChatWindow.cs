@@ -30,6 +30,9 @@ internal sealed class ChatWindow : Window
         };
         _text = Ui.Area(TextUtil.NormalizeBlankLines(selectedText), readOnly: false);
         _reply = Ui.Area("", readOnly: false);
+        Avalonia.Automation.AutomationProperties.SetName(_instruction, "What should the AI do?");
+        Avalonia.Automation.AutomationProperties.SetName(_text, "Text to work on (optional)");
+        Avalonia.Automation.AutomationProperties.SetName(_reply, "Reply");
 
         _send = Ui.Btn($"Send  ({Os.ModLabel}+Enter)", SendAsync, primary: true, icon: "Send");
         var paste = Ui.Btn("Paste and replace", PasteAsync, icon: "ClipboardPaste");
@@ -107,7 +110,6 @@ internal sealed class ChatWindow : Window
     private async Task PasteAsync()
     {
         if (string.IsNullOrWhiteSpace(_reply.Text)) return;
-        await _app.PasteIntoAsync(_target, _reply.Text, hideFirst: this);
-        Close();
+        if (await _app.PasteIntoAsync(_target, _reply.Text, hideFirst: this)) Close();
     }
 }

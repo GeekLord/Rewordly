@@ -25,6 +25,9 @@ internal sealed class SpeechWindow : Window
         _box = Ui.Area(TextUtil.NormalizeBlankLines(text), readOnly: true);
         _voices = new ComboBox { MinWidth = 300, Margin = new Thickness(0, 0, 8, 6) };
         _rate = new Slider { Minimum = -5, Maximum = 5, Value = 0, Width = 160, TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 0, 12, 0) };
+        Avalonia.Automation.AutomationProperties.SetName(_box, "Text to read aloud");
+        Avalonia.Automation.AutomationProperties.SetName(_voices, "Voice");
+        Avalonia.Automation.AutomationProperties.SetName(_rate, "Speed");
         _play = Ui.Btn("Play", PlayPause, primary: true, icon: "Play");
         var stop = Ui.Btn("Stop", Stop, icon: "Stop", hue: "Muted");
         _info = Ui.Text("", muted: true);
@@ -85,7 +88,7 @@ internal sealed class SpeechWindow : Window
         catch (Exception ex) { Log.Error("tts", ex); _info.Text = "Could not start speech: " + ex.Message; _speaking = null; }
     }
 
-    private void SetPlay(string text, string icon) => _play.Content = Ui.BtnContent(text, icon, null);
+    private void SetPlay(string text, string icon) => Ui.SetButtonContent(_play, text, icon, null);
 
     private void Stop()
     {

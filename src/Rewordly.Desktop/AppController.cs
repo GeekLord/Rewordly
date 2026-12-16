@@ -27,7 +27,7 @@ internal sealed class AppController
     private readonly IClassicDesktopStyleApplicationLifetime _life;
     private readonly MenuHost _host = new();
     private TrayIcon? _tray;
-    private bool _busy;
+    private bool _busy, _capturing, _pasting;
     private CancellationTokenSource? _cts;
     private SettingsWindow? _settingsWindow;
 
@@ -225,42 +225,53 @@ internal sealed class AppController
     // ------------------------------------------------------------------ triggers
     private async Task OnTriggerAsync(bool alt)
     {
-        if (_busy) return;
+        if (_busy || _capturing || _pasting) return;
         var target = WindowFocus.Capture();
         if (WindowFocus.IsOwn(target)) return;
+        _capturing = true;
         try
         {
-            var text = await CaptureSelectionAsync(alt);
+            var text = await CaptureSelectionAsync(alt, target);
             Begin(text, target);
         }
         catch (Exception ex) { Log.Error("trigger", ex); Toast.Show(ex.Message, true); }
+        finally { _capturing = false; }
     }
 
     /// <summary>
     /// Copies the current selection into memory: clear the clipboard, send Copy to the app in front,
     /// wait for text, then put the previous clipboard back (if enabled).
     /// </summary>
-    private async Task<string> CaptureSelectionAsync(bool alt)
+    private async Task<string> CaptureSelectionAsync(bool alt, WindowFocus.Target target)
     {
         if (alt && Os.IsLinux)
         {
             var primary = await Task.Run(ClipboardService.ReadPrimarySelection);
             if (primary != null) return primary;
         }
-        var restore = Settings.RestoreClipboard;
-        ClipboardService.Snapshot? snap = null;
-        if (alt && restore) snap = await Clipboard.SnapshotAsync();
         if (alt && Os.IsMac) await Task.Delay(250); // let Ctrl/Cmd from the shortcut settle
 
         // For the double copy, the user's own presses already copied the selection; copy again after clearing
         // so stale clipboard content is never mistaken for a selection.
         await Task.Delay(alt ? 0 : 120);
+        using var snap = alt && Settings.RestoreClipboard ? await Clipboard.SnapshotAsync() : null;
+        if (Os.IsWindows && (target.IsEmpty || WindowFocus.Capture() != target)) return "";
         await Clipboard.ClearAsync();
-        await Task.Delay(30);
-        Input?.SendCopy();
-        var text = await Clipboard.WaitForTextAsync(1500);
-        if (alt && restore) await Clipboard.RestoreAsync(snap);
-        return text;
+        var version = Clipboard.Version;
+        try
+        {
+            await Task.Delay(30);
+            if (version != Clipboard.Version || (Os.IsWindows && WindowFocus.Capture() != target)) return "";
+            Input?.SendCopy();
+            var text = await Clipboard.WaitForTextAsync(1500);
+            if (Os.IsWindows && WindowFocus.Capture() != target) return "";
+            if (text.Length > 0) version = Clipboard.Version;
+            return text;
+        }
+        finally
+        {
+            if (snap != null) await snap.RestoreAsync(version);
+        }
     }
 
     private void Begin(string text, WindowFocus.Target target)
@@ -324,17 +335,40 @@ internal sealed class AppController
     }
 
     /// <summary>Gives focus back to <paramref name="target"/> and pastes <paramref name="text"/> there.</summary>
-    public async Task PasteIntoAsync(WindowFocus.Target target, string text, Window? hideFirst)
+    public async Task<bool> PasteIntoAsync(WindowFocus.Target target, string text, Window hideFirst)
     {
-        var snap = Settings.RestoreClipboard ? await Clipboard.SnapshotAsync() : null;
-        await Clipboard.SetTextAsync(text);
-        hideFirst?.Hide();
-        await Task.Delay(Os.IsMac ? 200 : 120);
-        WindowFocus.Restore(target);
-        await Task.Delay(Os.IsMac ? 250 : 150);
-        Input?.SendPaste();
-        await Task.Delay(500); // let the app read the clipboard before restoring it
-        if (Settings.RestoreClipboard) await Clipboard.RestoreAsync(snap);
+        if (_pasting || _capturing) return false;
+        _pasting = true;
+        try
+        {
+            if (Input == null || target.IsEmpty) throw new InvalidOperationException("No paste target. Use Copy instead.");
+            using var snap = Settings.RestoreClipboard ? await Clipboard.SnapshotAsync() : null;
+            await Clipboard.SetTextAsync(text);
+            var version = Clipboard.Version;
+            try
+            {
+                hideFirst.Hide();
+                await Task.Delay(Os.IsMac ? 200 : 120);
+                WindowFocus.Restore(target);
+                await Task.Delay(Os.IsMac ? 250 : 150);
+                if (version != Clipboard.Version || (Os.IsWindows && WindowFocus.Capture() != target))
+                    throw new InvalidOperationException("The clipboard or target window changed. Try again.");
+                Input.SendPaste();
+                await Task.Delay(500); // let the app read the clipboard before restoring it
+                return true;
+            }
+            finally
+            {
+                if (snap != null) await snap.RestoreAsync(version);
+            }
+        }
+        catch (Exception ex)
+        {
+            Ui.ShowFocused(hideFirst);
+            await Dialog.InfoAsync("Rewordly", ex.Message);
+            return false;
+        }
+        finally { _pasting = false; }
     }
 
     public void SelectModel(string providerId, string model)
