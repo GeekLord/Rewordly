@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Wording errors in the built-in Spanish, French, German and Italian prompts (a stray Hindi word, Italian spellings in Spanish text, mixed formal and informal address, a missing accent) and a typo in the Image editing template.
+
 ## [2.2.0] - 2026-11-18
 
 ### Added
