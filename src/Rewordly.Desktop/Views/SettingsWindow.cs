@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Rewordly.Core;
@@ -73,9 +74,10 @@ internal sealed class SettingsWindow : Window
         ShowKey.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         ShowKey.Margin = new Thickness(8, 0, 8, 6);
         ApiKey.Margin = new Thickness(0, 0, 0, 6);
+        const string advancedTitle = "Advanced: API address, temperature, timeout";
         Advanced = new Expander
         {
-            Header = Ui.TabHeader("Advanced: API address, temperature, timeout", "Settings", "Muted"),
+            Header = Ui.TabHeader(advancedTitle, "Settings", "Muted"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 16, 0, 0),
             Content = new StackPanel
@@ -89,6 +91,12 @@ internal sealed class SettingsWindow : Window
                     Ui.Label("Timeout"), Ui.Row(Timeout, Unit("seconds")),
                 },
             },
+        };
+        AutomationProperties.SetName(Advanced, advancedTitle);
+        Advanced.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<Button>("ExpanderHeader") is { } header)
+                AutomationProperties.SetName(header, advancedTitle);
         };
         var providerHead = Ui.Section("Provider", "PlugConnected", "Blue");
         providerHead.Margin = new Thickness(0, 0, 0, 2);
@@ -111,7 +119,7 @@ internal sealed class SettingsWindow : Window
         StartAtLogin = new CheckBox { Content = $"Start Rewordly when I log in to {Os.Name}" };
         DoubleCopy = new CheckBox { Content = $"Open the menu when I press {Os.ModLabel}+C twice (hold {Os.ModLabel})" };
         WindowMs = new NumericUpDown { Minimum = 250, Maximum = 2000, Increment = 50, FormatString = "0", Width = 140 };
-        AltShortcut = new CheckBox { Content = $"Also open the menu with {Os.AltShortcutLabel} (doesn't touch your clipboard)" };
+        AltShortcut = new CheckBox { Content = $"Also open the menu with {Os.AltShortcutLabel}" };
         RestoreClip = new CheckBox { Content = "Put my previous clipboard back after copying and pasting" };
         MaxWords = new NumericUpDown { Minimum = 50, Maximum = 20000, Increment = 100, FormatString = "0", Width = 140 };
         var interval = Ui.Row(Ui.Text("Time allowed between the two presses:"), WindowMs, Unit("ms"));
@@ -237,24 +245,59 @@ internal sealed class SettingsWindow : Window
         };
 
         Control Pad(Control c) => new ScrollViewer { Content = new Border { Padding = new Thickness(14), Child = c } };
+        TabItem Tab(string title, string icon, string hue, Control content)
+        {
+            var tab = new TabItem { FontSize = 15, Header = Ui.TabHeader(title, icon, hue), Content = Pad(content) };
+            AutomationProperties.SetName(tab, title);
+            return tab;
+        }
         var tabs = new TabControl
         {
             Padding = new Thickness(8, 0),
             ItemsSource = new[]
             {
-                new TabItem { FontSize = 15, Header = Ui.TabHeader("AI model", "BrainCircuit", "Blue"), Content = Pad(ai) },
-                new TabItem { FontSize = 15, Header = Ui.TabHeader("Shortcuts & behaviour", "Keyboard", "Pink"), Content = Pad(behaviour) },
-                new TabItem { FontSize = 15, Header = Ui.TabHeader("Prompts", "TextDescription", "Violet"), Content = Pad(prompts) },
-                new TabItem { FontSize = 15, Header = Ui.TabHeader("About", "Info", "Orange"), Content = Pad(about) },
+                Tab("AI model", "BrainCircuit", "Blue", ai),
+                Tab("Shortcuts & behaviour", "Keyboard", "Pink", behaviour),
+                Tab("Prompts", "TextDescription", "Violet", prompts),
+                Tab("About", "Info", "Orange", about),
             },
         };
         var save = Ui.Btn("Save", SaveAndClose, primary: true, icon: "CheckmarkCircle");
         var cancel = Ui.Btn("Cancel", Close);
+        cancel.IsCancel = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 4, 4, 8), Children = { save, cancel } };
         Content = Ui.Framed(Ui.Header("Settings", "Choose your AI provider and model, shortcuts and prompts", "Settings"), Ui.Rows("*,Auto", tabs, buttons));
 
+        AutomationProperties.SetName(ProviderBox, "Provider");
+        AutomationProperties.SetName(ApiKey, "API key");
+        AutomationProperties.SetName(Model, "Model");
+        AutomationProperties.SetName(ModelList, "Available models");
+        AutomationProperties.SetName(BaseUrl, "API address");
+        AutomationProperties.SetName(ThemeBox, "Theme");
+        AutomationProperties.SetName(PromptLanguageBox, "Template language");
+        AutomationProperties.SetName(PromptKeyBox, "Action");
+        AutomationProperties.SetName(PromptEditor, "Prompt");
+        NameNumber(Temp, "temperature");
+        NameNumber(Timeout, "timeout in seconds");
+        NameNumber(WindowMs, "double copy interval in milliseconds");
+        NameNumber(MaxWords, "maximum words per selection");
         LoadAll();
         interval.IsEnabled = DoubleCopy.IsChecked == true;
+    }
+
+    private static void NameNumber(NumericUpDown field, string label)
+    {
+        AutomationProperties.SetName(field, label);
+        field.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<TextBox>("PART_TextBox") is { } box) AutomationProperties.SetName(box, label);
+            if (e.NameScope.Find<ButtonSpinner>("PART_Spinner") is not { } spinner) return;
+            spinner.TemplateApplied += (_, parts) =>
+            {
+                if (parts.NameScope.Find<Button>("PART_IncreaseButton") is { } up) AutomationProperties.SetName(up, "Increase " + label);
+                if (parts.NameScope.Find<Button>("PART_DecreaseButton") is { } down) AutomationProperties.SetName(down, "Decrease " + label);
+            };
+        };
     }
 
     private static TextBlock Unit(string text)
@@ -316,7 +359,7 @@ internal sealed class SettingsWindow : Window
         TestStatus.Text = "";
         // Keyless providers (Ollama) link to their download page instead of a key page; Custom has no link.
         _getKey.IsVisible = p.KeyHelpUrl.Length > 0;
-        _getKey.Content = Ui.BtnContent(p.NeedsKey ? "Get a key" : "Get " + p.Name.Split(' ')[0], p.NeedsKey ? "Key" : "Globe", "Pink");
+        Ui.SetButtonContent(_getKey, p.NeedsKey ? "Get a key" : "Get " + p.Name.Split(' ')[0], p.NeedsKey ? "Key" : "Globe", "Pink");
         ToolTip.SetTip(_getKey, p.NeedsKey ? "Opens the provider's page where you can create an API key." : $"Opens the {p.Name.Split(' ')[0]} download page.");
         // Open Advanced when the address matters: a custom server, or an address changed from the default.
         var customUrl = cfg.BaseUrl.Trim().TrimEnd('/');

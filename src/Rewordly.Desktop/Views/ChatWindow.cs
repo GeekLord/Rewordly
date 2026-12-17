@@ -30,6 +30,9 @@ internal sealed class ChatWindow : Window
         };
         _text = Ui.Area(TextUtil.NormalizeBlankLines(selectedText), readOnly: false);
         _reply = Ui.Area("", readOnly: false);
+        Avalonia.Automation.AutomationProperties.SetName(_instruction, "What should the AI do?");
+        Avalonia.Automation.AutomationProperties.SetName(_text, "Text to work on (optional)");
+        Avalonia.Automation.AutomationProperties.SetName(_reply, "Reply");
 
         _send = Ui.Btn($"Send  ({Os.ModLabel}+Enter)", SendAsync, primary: true, icon: "Send");
         var paste = Ui.Btn("Paste and replace", PasteAsync, icon: "ClipboardPaste");
@@ -66,6 +69,7 @@ internal sealed class ChatWindow : Window
 
         AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
+            if (BusyWindow.HandleOwnerKey(this, e)) return;
             if (Ui.Mod(e) && e.Key == Key.Enter) { e.Handled = true; _ = SendAsync(); }
             else if (e.Key == Key.Escape) Close();
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -89,7 +93,7 @@ internal sealed class ChatWindow : Window
         _status.Text = "Waiting for the reply…";
         try
         {
-            var r = await _app.RunWithBusyAsync(prompt, "Chat");
+            var r = await _app.RunWithBusyAsync(prompt, "Chat", owner: this);
             if (r == null) return;
             var answer = TextUtil.CleanModelOutput(r.Text);
             _reply.Text = answer;
@@ -107,7 +111,6 @@ internal sealed class ChatWindow : Window
     private async Task PasteAsync()
     {
         if (string.IsNullOrWhiteSpace(_reply.Text)) return;
-        await _app.PasteIntoAsync(_target, _reply.Text, hideFirst: this);
-        Close();
+        if (await _app.PasteIntoAsync(_target, _reply.Text, hideFirst: this)) Close();
     }
 }

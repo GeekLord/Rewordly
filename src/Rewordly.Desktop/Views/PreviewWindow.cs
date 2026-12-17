@@ -16,7 +16,7 @@ internal sealed class PreviewWindow : Window
     private readonly PromptPair _prompt;
     private readonly WindowFocus.Target _target;
     private WindowFocus.Target _pasteTarget;
-    private bool _keepOpenAfterPaste;
+    private bool KeepOpenAfterPaste => _pasteTarget != _target;
     private string _baseResult;
 
     internal readonly TextBox Original, Result;
@@ -44,8 +44,9 @@ internal sealed class PreviewWindow : Window
         RegenButton = Ui.Btn("Regenerate", RegenerateAsync, icon: "ArrowClockwise", hue: "Pink");
         var flyout = new MenuFlyout();
         flyout.ItemsSource = MenuFactory.TranslateItems(_app, lang => _ = TranslateAsync(lang), () => flyout.Hide());
-        TranslateButton = new DropDownButton { Content = Ui.BtnContent("Translate result", "Translate", "Orange"), Flyout = flyout, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(12, 5) };
-        BackButton = Ui.Btn("Undo translation", icon: "ArrowUndo", hue: "Muted", onClick: () => { Result.Text = _baseResult; BackButton!.IsVisible = false; Status.Text = "Showing the untranslated result"; });
+        TranslateButton = new DropDownButton { Flyout = flyout, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(12, 5) };
+        Ui.SetButtonContent(TranslateButton, "Translate result", "Translate", "Orange");
+        BackButton = Ui.Btn("Undo translation", icon: "ArrowUndo", hue: "Muted", onClick: UndoTranslation);
         BackButton.IsVisible = false;
         ToolTip.SetTip(BackButton, "Go back to the result before it was translated.");
 
@@ -55,7 +56,8 @@ internal sealed class PreviewWindow : Window
         var listenOrig = new MenuItem { Header = "Original text" };
         listenOrig.Click += (_, _) => Ui.ShowFocused(new SpeechWindow(_original));
         listenMenu.ItemsSource = new List<Control> { listenRes, listenOrig };
-        ListenButton = new DropDownButton { Content = Ui.BtnContent("Listen", "Speaker2", "Orange"), Flyout = listenMenu, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(12, 5) };
+        ListenButton = new DropDownButton { Flyout = listenMenu, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(12, 5) };
+        Ui.SetButtonContent(ListenButton, "Listen", "Speaker2", "Orange");
         ToolTip.SetTip(ListenButton, "Read the result or the original aloud.");
 
         var cfg = _app.Settings.Active;
@@ -64,7 +66,7 @@ internal sealed class PreviewWindow : Window
         ModelBox.SelectedIndex = 0;
         ToolTip.SetTip(ModelBox, "Model used by Regenerate and Translate result.");
         var m = Os.ModLabel;
-        ToolTip.SetTip(PasteButton, $"Paste into the window you copied from, replacing the selection ({m}+Enter). Click into another window first to paste there instead.");
+        UpdatePasteButton();
         ToolTip.SetTip(CopyButton, "Copy the result to the clipboard without pasting it.");
         ToolTip.SetTip(RegenButton, $"Ask the AI again with the model chosen below ({m}+R).");
         Status = Ui.Text($"{info.Elapsed.TotalSeconds:0.0}s · {info.Model}", muted: true);
@@ -74,6 +76,9 @@ internal sealed class PreviewWindow : Window
         var originalLabel = Ui.Label("Original");
         originalLabel.Margin = new Thickness(0, 0, 0, 4);
         var resultLabel = Ui.Label("Result (you can edit it before pasting)");
+        Avalonia.Automation.AutomationProperties.SetName(Original, "Original");
+        Avalonia.Automation.AutomationProperties.SetName(Result, "Result");
+        Avalonia.Automation.AutomationProperties.SetName(ModelBox, "Model for Regenerate and Translate");
         resultLabel.Margin = new Thickness(0, 0, 0, 4);
         var resultHead = Ui.Split(resultLabel, Status);
         var texts = new Grid { RowDefinitions = RowDefinitions.Parse("Auto,Auto,Auto,*"), Margin = new Thickness(0, 0, 0, 6) };
@@ -100,6 +105,7 @@ internal sealed class PreviewWindow : Window
 
         AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
+            if (BusyWindow.HandleOwnerKey(this, e)) return;
             if (e.Key == Key.Escape) Close();
             else if (Ui.Mod(e) && e.Key == Key.Enter) { e.Handled = true; _ = PasteAsync(); }
             else if (Ui.Mod(e) && e.Key == Key.R) { e.Handled = true; _ = RegenerateAsync(); }
@@ -123,24 +129,37 @@ internal sealed class PreviewWindow : Window
 
     private string ChosenModel => ModelBox.SelectedItem as string ?? _app.Settings.Active.Model;
 
+    private void UndoTranslation()
+    {
+        Result.Text = _baseResult;
+        BackButton.IsVisible = false;
+        Status.Text = "Showing the untranslated result";
+    }
+
     // If the user clicks into another window, paste there and keep this window open.
     private void TrackOtherWindow()
     {
         if (!IsVisible) return;
         var fg = WindowFocus.Capture();
-        if (fg.IsEmpty || WindowFocus.IsOwn(fg) || fg == _target) return;
+        if (fg.IsEmpty || WindowFocus.IsOwn(fg) || fg == _pasteTarget) return;
         _pasteTarget = fg;
-        _keepOpenAfterPaste = true;
-        Ui.SetLabel(PasteButton, "Paste into other window");
-        ToolTip.SetTip(PasteButton, "Paste into the window you last clicked. Rewordly stays open so you can paste again.");
+        UpdatePasteButton();
+    }
+
+    private void UpdatePasteButton()
+    {
+        Ui.SetLabel(PasteButton, KeepOpenAfterPaste ? "Paste into other window" : "Paste and replace");
+        ToolTip.SetTip(PasteButton, KeepOpenAfterPaste
+            ? "Paste into the window you last clicked. Rewordly stays open so you can paste again."
+            : $"Paste into the window you copied from, replacing the selection ({Os.ModLabel}+Enter). Click into another window first to paste there instead.");
     }
 
     private async Task PasteAsync()
     {
         var text = Result.Text ?? "";
         if (string.IsNullOrWhiteSpace(text)) { await Dialog.InfoAsync("Rewordly", "There is no text to paste."); return; }
-        await _app.PasteIntoAsync(_pasteTarget, text, hideFirst: this);
-        if (_keepOpenAfterPaste) Show(); else Close();
+        if (!await _app.PasteIntoAsync(_pasteTarget, text, hideFirst: this)) return;
+        if (KeepOpenAfterPaste) Show(); else Close();
     }
 
     private async Task CopyAsync()
@@ -161,7 +180,7 @@ internal sealed class PreviewWindow : Window
         SetBusy(true);
         try
         {
-            var r = await _app.RunWithBusyAsync(_prompt, "Regenerating", ChosenModel);
+            var r = await _app.RunWithBusyAsync(_prompt, "Regenerating", ChosenModel, this);
             if (r == null) return;
             _baseResult = TextUtil.CleanModelOutput(r.Text, _original);
             Result.Text = _baseResult;
@@ -182,7 +201,7 @@ internal sealed class PreviewWindow : Window
         try
         {
             var prompt = Prompts.BuildRetranslate(_app.Settings, lang, source);
-            var r = await _app.RunWithBusyAsync(prompt, $"Translating into {lang}", ChosenModel);
+            var r = await _app.RunWithBusyAsync(prompt, $"Translating into {lang}", ChosenModel, this);
             if (r == null) return;
             Result.Text = TextUtil.CleanModelOutput(r.Text, source);
             BackButton.IsVisible = true;

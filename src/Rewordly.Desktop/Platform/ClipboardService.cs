@@ -15,65 +15,104 @@ internal sealed class ClipboardService
         "image/png", "PNG", "public.png", "public.tiff", "Files", "FileNames", "text/uri-list", "public.file-url",
     };
 
-    public ClipboardService(Func<IClipboard?> get) => _get = get;
+    private readonly Func<uint> _version;
+
+    public ClipboardService(Func<IClipboard?> get, Func<uint>? version = null)
+    {
+        _get = get;
+        _version = version ?? (() => OperatingSystem.IsWindows() ? GetClipboardSequenceNumber() : 0);
+    }
 
     private IClipboard C => _get() ?? throw new InvalidOperationException("Clipboard is not available.");
 
-    private static async Task<T?> Retry<T>(Func<Task<T?>> f, int attempts = 6)
+    // A user can copy another item while the target app is processing a paste.
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    public uint Version => _version();
+
+    private static async Task<T> Retry<T>(Func<Task<T>> f, int attempts = 6)
     {
         for (int i = 0; ; i++)
         {
             try { return await f(); }
             catch (Exception ex) when (i < attempts) { if (i == 0) Log.Info("clipboard retry: " + ex.Message); await Task.Delay(50); }
-            catch (Exception ex) { Log.Error("clipboard", ex); return default; }
         }
     }
 
-    public async Task<string> GetTextAsync() => await Retry(() => C.GetTextAsync()) ?? "";
+    public async Task<string> GetTextAsync() => await Retry(() => C.TryGetTextAsync()) ?? "";
 
-    public Task SetTextAsync(string text) => Retry<object>(async () => { await C.SetTextAsync(text); return null; });
+    public Task SetTextAsync(string text) => WriteAsync(() => C.SetTextAsync(text));
 
-    public Task ClearAsync() => Retry<object>(async () => { await C.ClearAsync(); return null; });
+    public Task ClearAsync() => WriteAsync(() => C.ClearAsync());
 
-    public sealed record Snapshot(string? Text, Dictionary<string, object> Extra);
-
-    public async Task<Snapshot?> SnapshotAsync()
+    private async Task WriteAsync(Func<Task> write, uint? expectedVersion = null)
     {
+        var version = expectedVersion ?? Version;
+        bool written = await Retry(async () =>
+        {
+            if (version != Version) return false;
+            await write();
+            return true;
+        });
+        if (!written) throw new InvalidOperationException("The clipboard changed. Try again.");
+    }
+
+    // Materialize each value before clearing the clipboard. Avalonia takes ownership
+    // of a restored transfer. Dispose it here only if it was never handed over.
+    public sealed class Snapshot(ClipboardService owner, DataTransfer data) : IDisposable
+    {
+        private bool _restored;
+
+        public async Task RestoreAsync(uint expectedVersion)
+        {
+            if (_restored || expectedVersion != owner.Version) return;
+            await owner.WriteAsync(() => data.Items.Count == 0 ? owner.C.ClearAsync() : owner.C.SetDataAsync(data), expectedVersion);
+            _restored = true;
+        }
+
+        public void Dispose()
+        {
+            if (!_restored) ((IDisposable)data).Dispose();
+        }
+    }
+
+    public async Task<Snapshot> SnapshotAsync()
+    {
+        var version = Version;
+        var formats = await Retry(() => C.GetDataFormatsAsync());
+        var data = new DataTransfer();
+        var item = new DataTransferItem();
         try
         {
-            var text = await GetTextAsync();
-            var extra = new Dictionary<string, object>();
-            var formats = await Retry(() => C.GetFormatsAsync()) ?? Array.Empty<string>();
-            foreach (var f in formats.Where(f => Keep.Contains(f, StringComparer.OrdinalIgnoreCase)))
+            if (formats.Contains(DataFormat.Text))
+                item.SetText(await Retry(() => C.TryGetTextAsync()) ?? throw ReadFailure());
+            if (formats.Contains(DataFormat.Bitmap))
+                item.SetBitmap(await Retry(() => C.TryGetBitmapAsync()) ?? throw ReadFailure());
+
+            foreach (var f in formats.Where(f => f.Kind == DataFormatKind.Platform && Keep.Contains(f.Identifier, StringComparer.OrdinalIgnoreCase)))
             {
-                try
-                {
-                    var d = await C.GetDataAsync(f);
-                    if (d != null) extra[f] = d;
-                }
-                catch { }
+                var format = DataFormat.CreateBytesPlatformFormat(f.Identifier);
+                var bytes = await Retry(() => C.TryGetValueAsync(format));
+                item.Set(format, bytes ?? throw ReadFailure());
             }
-            return string.IsNullOrEmpty(text) && extra.Count == 0 ? null : new Snapshot(text, extra);
+            if (item.Formats.Count > 0) data.Add(item);
+            if (formats.Contains(DataFormat.File))
+            {
+                var files = await Retry(() => C.TryGetFilesAsync());
+                if (files == null || files.Length == 0) throw ReadFailure();
+                foreach (var file in files) data.Add(DataTransferItem.CreateFile(file));
+            }
+            if (version != Version || (formats.Count > 0 && data.Items.Count == 0)) throw ReadFailure();
+            return new Snapshot(this, data);
         }
-        catch (Exception ex) { Log.Error("clip.snapshot", ex); return null; }
-    }
+        catch
+        {
+            ((IDisposable)data).Dispose();
+            throw;
+        }
 
-    public async Task RestoreAsync(Snapshot? s)
-    {
-        try
-        {
-            if (s == null) { await ClearAsync(); return; }
-            if (s.Extra.Count == 0) { await SetTextAsync(s.Text ?? ""); return; }
-            var data = new DataObject();
-            if (!string.IsNullOrEmpty(s.Text)) data.Set(DataFormats.Text, s.Text);
-            foreach (var (k, v) in s.Extra) data.Set(k, v);
-            await C.SetDataObjectAsync(data);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("clip.restore", ex);
-            if (s?.Text != null) await SetTextAsync(s.Text);
-        }
+        static Exception ReadFailure() => new InvalidOperationException("Could not save the current clipboard. It was left unchanged.");
     }
 
     /// <summary>

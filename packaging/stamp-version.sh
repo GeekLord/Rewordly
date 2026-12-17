@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Writes a released version into the repo: README download names and commands, both csproj
-# <Version>s and Info.plist get the new version, and CHANGELOG [Unreleased] becomes [X.Y.Z] - date.
+# Stamp the README, desktop project, Info.plist and changelog. Core has its own version.
 # Usage: stamp-version.sh <X.Y.Z>   (run by the Release workflow after a release is published)
 set -euo pipefail
 
@@ -14,7 +13,7 @@ if [ "${OLD}" != "${NEW}" ]; then
   # Whole-version matches only, so 12.0.0 or 2.0.01 are left alone.
   sed -i -E "s/(^|[^0-9.])${OLD_RE}([^0-9]|$)/\1${NEW}\2/g" "${ROOT}/README.md"
   sed -i -E "s#<Version>[^<]*</Version>#<Version>${NEW}</Version>#" \
-    "${ROOT}/src/Rewordly.Desktop/Rewordly.Desktop.csproj" "${ROOT}/src/Rewordly.Core/Rewordly.Core.csproj"
+    "${ROOT}/src/Rewordly.Desktop/Rewordly.Desktop.csproj"
   sed -i -E "/CFBundle(Short)?Version/s#<string>[^<]*</string>#<string>${NEW}</string>#" "${ROOT}/packaging/Info.plist"
 fi
 

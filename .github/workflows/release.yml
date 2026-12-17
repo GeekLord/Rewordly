@@ -2,106 +2,135 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
-  # Actions tab > Release > Run workflow, or: gh workflow run release.yml -f bump=major
+    tags: ['v*']
   workflow_dispatch:
     inputs:
+      publish:
+        description: 'Publish the verified release and Core package (leave unchecked for a dry run)'
+        type: boolean
+        default: false
       bump:
-        description: 'Version bump from the latest v* tag (ignored when a version is given)'
+        description: 'Desktop version bump when no exact version is given'
         type: choice
         options: [major, minor, patch]
         default: minor
       tag_name:
-        description: 'Exact version instead (e.g. v2.0.0 or v2.1.0-beta.1). Leave empty to bump.'
-        required: false
+        description: 'Optional desktop version, e.g. v2.3.0 or v2.3.0-beta.1'
+        type: string
         default: ''
 
 permissions:
-  contents: write   # create the tag and the release
-  packages: write   # push Rewordly.Core to GitHub Packages
+  contents: read
 
 concurrency:
-  group: release
+  group: release-${{ (github.event_name == 'push' || inputs.publish) && 'publish' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  build-release:
-    name: Build and Release
+  verify:
+    name: Build and verify release
     runs-on: ${{ format('codebuild-rewordly-{0}-{1}', github.run_id, github.run_attempt) }}
-    # AWS CodeBuild runner, see GeekLord/tribal-rhythms docs/infra/RUNNERS.md
-
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - name: Runner prep (AWS CodeBuild - sudo shim)
-        run: command -v sudo >/dev/null || { printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo; chmod +x /usr/local/bin/sudo; }; rm -f /codebuild/global.json  # CodeBuild image pins .NET 10 there
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - name: Prepare CodeBuild runner
+        run: |
+          command -v sudo >/dev/null || { printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo; chmod +x /usr/local/bin/sudo; }
+          rm -f /codebuild/global.json
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
-      - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          global-json-file: global.json
+      - run: dotnet --version
 
-      - name: Install dependencies
+      - name: Install packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip tar
+          sudo apt-get install -y zip unzip tar python3 file
+          tool=apple-codesign-0.29.0-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$tool.tar.gz"
+          echo 'dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  rcodesign.tar.gz' | sha256sum -c -
+          tar -xzf rcodesign.tar.gz "$tool/rcodesign"
+          echo "$PWD/$tool" >> "$GITHUB_PATH"
 
-      - name: Install Apple Code Signing Tool (rcodesign)
+      - name: Test solution
+        run: dotnet test Rewordly.sln -c Release
+
+      - name: Determine desktop version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          EXACT: ${{ inputs.tag_name }}
         run: |
-          RCODESIGN_VER="0.29.0"
-          curl -fsSL -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F${RCODESIGN_VER}/apple-codesign-${RCODESIGN_VER}-x86_64-unknown-linux-musl.tar.gz"
-          tar -xzf rcodesign.tar.gz
-          sudo mv "apple-codesign-${RCODESIGN_VER}-x86_64-unknown-linux-musl/rcodesign" /usr/local/bin/
-          rm -rf rcodesign.tar.gz "apple-codesign-${RCODESIGN_VER}-x86_64-unknown-linux-musl"
-          rcodesign --version
-
-      - name: Run unit tests
-        run: dotnet test tests/Rewordly.Tests/Rewordly.Tests.csproj --configuration Release --verbosity normal
-
-      - name: Determine version
-        id: get_version
-        run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version="${GITHUB_REF_NAME#v}"
           else
-            VERSION="$(bash packaging/next-version.sh "${{ inputs.bump }}" "${{ inputs.tag_name }}")"
+            version=$(bash packaging/next-version.sh "$BUMP" "$EXACT")
           fi
-          echo "Releasing $VERSION"
-          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "TAG_NAME=v$VERSION" >> "$GITHUB_OUTPUT"
-          case "$VERSION" in *-*) echo "PRERELEASE=true" ;; *) echo "PRERELEASE=false" ;; esac >> "$GITHUB_OUTPUT"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || exit 1
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo prerelease=true; else echo prerelease=false; fi >> "$GITHUB_OUTPUT"
 
-      - name: Extract release notes from CHANGELOG [Unreleased]
-        run: |
-          mkdir -p dist
-          awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > dist/RELEASE_NOTES.md
-          cat dist/RELEASE_NOTES.md
+      - name: Build and inspect all release files
+        id: verify_files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash packaging/verify-release.sh "$VERSION"
 
-      - name: Publish all targets
-        run: |
-          chmod +x packaging/publish.sh packaging/package.sh
-          VERSION="${{ steps.get_version.outputs.VERSION }}" ./packaging/publish.sh
-
-      - name: Package all releases
-        run: |
-          ./packaging/package.sh "${{ steps.get_version.outputs.VERSION }}"
-
-      - name: Pack Rewordly.Core NuGet package
-        run: dotnet pack src/Rewordly.Core/Rewordly.Core.csproj -c Release -p:Version=${{ steps.get_version.outputs.VERSION }} -o dist/nupkg
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Transfer verified files to the publishing job
+        if: github.event_name == 'push' || inputs.publish
+        uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ steps.get_version.outputs.TAG_NAME }}
-          target_commitish: ${{ github.sha }}   # creates the tag here when run from the Actions button
-          name: Rewordly ${{ steps.get_version.outputs.VERSION }}
+          name: verified-release
+          path: ${{ steps.verify_files.outputs.dist }}/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish verified files
+    needs: verify
+    if: github.event_name == 'push' || inputs.publish
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ${{ format('codebuild-rewordly-{0}-{1}', github.run_id, github.run_attempt) }}
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Prepare CodeBuild runner
+        run: |
+          command -v sudo >/dev/null || { printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo; chmod +x /usr/local/bin/sudo; }
+          rm -f /codebuild/global.json
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet --version
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-release
+          path: dist
+      - name: Check archives after transfer
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: Rewordly ${{ env.VERSION }}
           body_path: dist/RELEASE_NOTES.md
           generate_release_notes: true
           draft: false
-          prerelease: ${{ steps.get_version.outputs.PRERELEASE }}
+          prerelease: ${{ needs.verify.outputs.prerelease }}
+          fail_on_unmatched_files: true
           files: |
             dist/*.zip
             dist/*.tar.gz
@@ -109,22 +138,23 @@ jobs:
             dist/nupkg/*.nupkg
 
       - name: Publish Rewordly.Core to GitHub Packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           dotnet nuget push "dist/nupkg/*.nupkg"
           --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
-          --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --api-key "$GH_TOKEN"
           --skip-duplicate
 
-      - name: Update README, versions and CHANGELOG on main
-        if: steps.get_version.outputs.PRERELEASE == 'false'   # pre-releases do not change the download docs
+      - name: Update desktop version and changelog on main
+        if: needs.verify.outputs.prerelease == 'false'
         run: |
-          VERSION="${{ steps.get_version.outputs.VERSION }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
           bash packaging/stamp-version.sh "$VERSION"
-          git add README.md CHANGELOG.md packaging/Info.plist src/Rewordly.Desktop/Rewordly.Desktop.csproj src/Rewordly.Core/Rewordly.Core.csproj
+          git add README.md CHANGELOG.md packaging/Info.plist src/Rewordly.Desktop/Rewordly.Desktop.csproj
           if git diff --cached --quiet; then echo "Nothing to update"; exit 0; fi
           git commit -m "chore(release): v$VERSION [skip ci]"
           git push origin main

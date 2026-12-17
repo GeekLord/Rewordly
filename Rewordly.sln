@@ -13,13 +13,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rewordly.Tests", "tests\Rew
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rewordly.Desktop", "src\Rewordly.Desktop\Rewordly.Desktop.csproj", "{3AD213BB-EECB-4E25-903D-D1596ECABA19}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Rewordly.Desktop.Tests", "tests\Rewordly.Desktop.Tests\Rewordly.Desktop.Tests.csproj", "{93D43CF6-809F-422D-A96B-376A0C3E8502}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(SolutionProperties) = preSolution
-		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{58921B41-DB77-48D1-B72B-90676CB868CD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
@@ -34,10 +33,18 @@ Global
 		{3AD213BB-EECB-4E25-903D-D1596ECABA19}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3AD213BB-EECB-4E25-903D-D1596ECABA19}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3AD213BB-EECB-4E25-903D-D1596ECABA19}.Release|Any CPU.Build.0 = Release|Any CPU
+		{93D43CF6-809F-422D-A96B-376A0C3E8502}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{93D43CF6-809F-422D-A96B-376A0C3E8502}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{93D43CF6-809F-422D-A96B-376A0C3E8502}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{93D43CF6-809F-422D-A96B-376A0C3E8502}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{58921B41-DB77-48D1-B72B-90676CB868CD} = {F48AFDA9-2D11-452E-8A08-0ABD760BE78D}
 		{2B6CDECA-8363-4D3E-9636-0D1D4B79B47D} = {D1531C35-645D-4A0D-A3B6-7DA1735E450E}
 		{3AD213BB-EECB-4E25-903D-D1596ECABA19} = {F48AFDA9-2D11-452E-8A08-0ABD760BE78D}
+		{93D43CF6-809F-422D-A96B-376A0C3E8502} = {D1531C35-645D-4A0D-A3B6-7DA1735E450E}
 	EndGlobalSection
 EndGlobal

@@ -25,7 +25,7 @@ $Csproj = Join-Path $RepoRoot "src\Rewordly.Desktop\Rewordly.Desktop.csproj"
 if ([string]::IsNullOrWhiteSpace($Version)) {
     if (Test-Path $Csproj) {
         $xml = [xml](Get-Content $Csproj)
-        $Version = $xml.Project.PropertyGroup.Version
+        $Version = $xml.SelectSingleNode('/Project/PropertyGroup/Version[not(@Condition)]').InnerText
     }
     if ([string]::IsNullOrWhiteSpace($Version)) {
         $Version = "2.0.0"

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -54,7 +55,7 @@ internal static class Ui
     {
         var b = new Button { Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(icon != null ? 10 : 14, 6, 14, 6) };
         if (primary) b.Classes.Add("accent");
-        b.Content = BtnContent(text, icon, primary ? null : hue);
+        SetButtonContent(b, text, icon, primary ? null : hue);
         if (primary) InkOnHighlighter(b);
         return b;
     }
@@ -77,10 +78,11 @@ internal static class Ui
     }
 
     /// <summary>Icon + label for any button-like control. A null hue makes the icon follow the text colour.</summary>
-    public static object BtnContent(string text, string? icon, string? hue = "Blue")
+    public static void SetButtonContent(ContentControl button, string text, string? icon, string? hue = "Blue")
     {
-        if (icon == null) return text;
-        return new StackPanel
+        // A composite content object's type name otherwise becomes the screen reader label.
+        AutomationProperties.SetName(button, text);
+        button.Content = icon == null ? text : new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 7,
             Children = { Glyph(icon, 16, hue), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } },
@@ -90,6 +92,7 @@ internal static class Ui
     /// <summary>Change a button's text and keep its icon.</summary>
     public static void SetLabel(ContentControl b, string text)
     {
+        AutomationProperties.SetName(b, text);
         if (b.Content is StackPanel sp && sp.Children.OfType<TextBlock>().FirstOrDefault() is { } t) t.Text = text;
         else b.Content = text;
     }
@@ -247,9 +250,12 @@ internal static class Ui
     };
 
     /// <summary>Label on the left, content on the right (used for a heading with a status next to it).</summary>
-    public static Grid Split(Control left, Control right)
+    public static Grid Split(Control left, TextBlock right)
     {
-        var g = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto") };
+        var g = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("Auto,*"), ColumnSpacing = 8 };
+        right.TextWrapping = TextWrapping.NoWrap;
+        right.TextTrimming = TextTrimming.CharacterEllipsis;
+        right.Bind(ToolTip.TipProperty, right.GetObservable(TextBlock.TextProperty));
         Grid.SetColumn(right, 1);
         right.HorizontalAlignment = HorizontalAlignment.Right;
         right.VerticalAlignment = VerticalAlignment.Bottom;
@@ -498,6 +504,7 @@ internal sealed class MenuHost : Window
 internal sealed class BusyWindow : Window
 {
     private readonly DispatcherTimer _timer;
+    private Action? _cancel;
 
     public BusyWindow(string action, string model, Action onCancel)
     {
@@ -511,7 +518,9 @@ internal sealed class BusyWindow : Window
         Icon = Ui.Icon;
         var start = DateTime.Now;
         var sub = Ui.Text(model, muted: true);
-        var cancel = Ui.Btn("Cancel", onCancel);
+        _cancel = onCancel;
+        var cancel = Ui.Btn("Cancel", Cancel);
+        Opened += (_, _) => cancel.Focus();
         cancel.Margin = new Thickness(0);
         cancel.VerticalAlignment = VerticalAlignment.Center;
         var grid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("Auto,*,Auto"), Margin = new Thickness(14, 10, 14, 8) };
@@ -528,10 +537,41 @@ internal sealed class BusyWindow : Window
         grid.Children.Add(cancel);
         var bar = new ProgressBar { IsIndeterminate = true, Height = 3, MinHeight = 3, CornerRadius = new CornerRadius(0), Margin = new Thickness(0) };
         Content = Ui.Rows("Auto,Auto", grid, bar);
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) onCancel(); };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Cancel(); } };
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => sub.Text = $"{model}  ·  {(DateTime.Now - start).TotalSeconds:0}s");
+        Closed += (_, _) => { _timer.Stop(); Cancel(); };
+    }
+
+    public void ShowFor(Window? owner)
+    {
+        // Chat and Preview are themselves topmost. Keep Cancel above the requesting window.
+        if (owner == null) Show();
+        else _ = ShowDialog(owner);
         _timer.Start();
-        Closed += (_, _) => _timer.Stop();
-        Ui.PlaceNearPointer(this, 340, 70, dx: 14, dy: 14);
+    }
+
+    // A tunneled Escape can reach the owner before the focused Cancel button.
+    public static bool HandleOwnerKey(Window owner, KeyEventArgs e)
+    {
+        if (owner.OwnedWindows.OfType<BusyWindow>().FirstOrDefault() is not { } busy) return false;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            busy.Cancel();
+        }
+        return true;
+    }
+
+    private void Cancel()
+    {
+        var cancel = _cancel;
+        _cancel = null;
+        cancel?.Invoke();
+    }
+
+    public void Finish()
+    {
+        _cancel = null;
+        if (IsVisible) Close();
     }
 }

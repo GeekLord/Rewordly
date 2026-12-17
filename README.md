@@ -5,14 +5,14 @@
 [![CI](https://github.com/GeekLord/Rewordly/actions/workflows/ci.yml/badge.svg)](https://github.com/GeekLord/Rewordly/actions/workflows/ci.yml)
 [![Release](https://github.com/GeekLord/Rewordly/actions/workflows/release.yml/badge.svg)](https://github.com/GeekLord/Rewordly/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![.NET 8.0](https://img.shields.io/badge/.NET-8.0-purple.svg)](https://dotnet.microsoft.com/)
+[![.NET 10](https://img.shields.io/badge/.NET-10-blue.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![Avalonia UI](https://img.shields.io/badge/UI-Avalonia%2011-8b44ac.svg)](https://avaloniaui.net/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#downloads)
 [![Developer](https://img.shields.io/badge/Developer-Shobhit%20Kumar%20Prabhakar-orange.svg)](https://shobhit.net)
 
 **Rewrite, proofread, summarise, explain, translate, chat about or read aloud any selected text, in any app.** Select text, press `Ctrl+C` twice (`Cmd+C` on macOS), and a Rewordly menu opens at your pointer. Pick an action, review the result, and paste it back in place.
 
-Rewordly is an independent, cross-platform desktop application for Windows, macOS and Linux. It is written in C# with .NET 8, [Avalonia UI](https://avaloniaui.net/) for the interface and [SharpHook](https://github.com/TolikPylypchuk/SharpHook) for system-wide keyboard handling. Each download is a single self-contained executable: no .NET runtime or other dependency is needed on the user's machine.
+Rewordly is an independent, cross-platform desktop application for Windows, macOS and Linux. It is written in C# with .NET 10, [Avalonia UI](https://avaloniaui.net/) for the interface and [SharpHook](https://github.com/TolikPylypchuk/SharpHook) for system-wide keyboard handling. Each download includes its .NET runtime. Linux requires additional system utilities.
 
 Developed by **[Shobhit Kumar Prabhakar](https://shobhit.net)**.
 
@@ -59,7 +59,7 @@ Developed by **[Shobhit Kumar Prabhakar](https://shobhit.net)**.
 
 ### For developers
 
-- Automated GitHub Releases for six targets (Windows, macOS and Linux on x64 and ARM64) from a single **Run workflow** button. See [Releasing](#releasing).
+- Automated GitHub Releases for six targets (Windows, macOS and Linux on x64 and ARM64) after release verification. See [Releasing](#releasing).
 - The `Rewordly.Core` library (prompts, settings and AI provider clients) is published as a NuGet package on [GitHub Packages](#using-the-rewordlycore-package).
 
 ## Screenshots
@@ -81,12 +81,14 @@ More screenshots and step-by-step guides are in the [documentation](docs/README.
 
 Download the archive for your system from the [latest release](https://github.com/GeekLord/Rewordly/releases/latest). Each release also includes `SHA256SUMS.txt` for verifying the downloads.
 
+The requirements below apply to .NET 10 builds. For an earlier download, check the README included in its archive. See the [supported .NET 10 systems](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md).
+
 | Operating System | Architecture | Distribution Package | Execution Binary |
 | --- | --- | --- | --- |
-| Windows 10/11 | x64 (Intel / AMD) | `Rewordly-2.2.0-win-x64.zip` | `Rewordly.exe` (Self-contained) |
+| Windows 11 or supported Windows 10 editions | x64 (Intel / AMD) | `Rewordly-2.2.0-win-x64.zip` | `Rewordly.exe` (Self-contained) |
 | Windows 11 | ARM64 | `Rewordly-2.2.0-win-arm64.zip` | `Rewordly.exe` (Self-contained) |
-| macOS 11+ | ARM64 (Apple Silicon M1–M4) | `Rewordly-2.2.0-osx-arm64.zip` | `Rewordly.app` (Ad-hoc signed) |
-| macOS 11+ | x64 (Intel) | `Rewordly-2.2.0-osx-x64.zip` | `Rewordly.app` (Ad-hoc signed) |
+| macOS 15+ | ARM64 (Apple Silicon) | `Rewordly-2.2.0-osx-arm64.zip` | `Rewordly.app` (Ad-hoc signed) |
+| macOS 15+ | x64 (Intel) | `Rewordly-2.2.0-osx-x64.zip` | `Rewordly.app` (Ad-hoc signed) |
 | Linux (X11) | x64 | `Rewordly-2.2.0-linux-x64.tar.gz` | `Rewordly` (Single executable) |
 | Linux (X11) | ARM64 | `Rewordly-2.2.0-linux-arm64.tar.gz` | `Rewordly` (Single executable) |
 
@@ -95,22 +97,24 @@ Download the archive for your system from the [latest release](https://github.co
 | Action | Windows | macOS | Linux (X11) |
 | --- | --- | --- | --- |
 | Primary trigger | `Ctrl+C` twice (hold `Ctrl`) | `Cmd+C` twice (hold `Cmd`) | `Ctrl+C` twice (hold `Ctrl`) |
-| Alternative trigger (keeps clipboard unchanged) | `Ctrl+Insert` | `Ctrl+Cmd+C` | `Ctrl+Alt+C` (requires `xclip` or `xsel`) |
+| Alternative trigger | `Ctrl+Insert` | `Ctrl+Cmd+C` | `Ctrl+Alt+C` (requires `xclip` or `xsel`) |
 | Paste and replace result | `Ctrl+Enter` | `Cmd+Enter` | `Ctrl+Enter` |
 | Regenerate result | `Ctrl+R` | `Cmd+R` | `Ctrl+R` |
 
 > [!NOTE]
 > You can configure the trigger interval in Settings. The default interval is 800 milliseconds.
+> To preserve clipboard content with the alternative shortcut, enable clipboard restoration in Settings.
+> Some editors clear the selection when they lose focus. In those editors, use **Copy**, select the text again, and paste manually.
 
 ## Installation Procedures
 
 ### Windows Installation
 
 #### Purpose
-Install and execute Rewordly on Windows 10 or Windows 11.
+Install and run Rewordly on Windows.
 
 #### Prerequisites
-- Windows 10 64-bit (build 19041 or higher) or Windows 11.
+- Use a supported Windows 11 release. For Windows 10 x64, check the specific Enterprise or IoT edition against the .NET 10 support list.
 
 #### Procedure
 1. Extract `Rewordly-2.2.0-win-x64.zip` (or the ARM64 archive) to an installation directory.
@@ -132,7 +136,7 @@ Execute `Rewordly.exe`. Verify that the Rewordly icon appears in the Windows sys
 Install and configure Rewordly on macOS.
 
 #### Prerequisites
-- macOS 11 (Big Sur) or newer.
+- macOS 15 or a newer supported version.
 
 #### Procedure
 1. Extract `Rewordly-2.2.0-osx-arm64.zip` (or Intel `osx-x64.zip`).
@@ -158,14 +162,15 @@ Rewordly displays its icon in the macOS menu bar.
 Install and configure Rewordly on Linux desktop environments.
 
 #### Prerequisites
+- A supported glibc-based distribution such as Ubuntu 22.04, 24.04, 26.04, or Debian 13.
 - X11 desktop session (KDE, XFCE, GNOME on Xorg, Cinnamon, MATE).
-- System utility packages (`xdotool`, `xclip`, `espeak-ng`, `libsecret-tools`).
+- Install the X11 libraries for global shortcuts and the helper utilities listed below.
 
 #### Procedure
 1. Install system prerequisites on Debian-based distributions:
    ```bash
    sudo apt update
-   sudo apt install -y xdotool xclip espeak-ng libsecret-tools
+   sudo apt install -y libxt6 libxtst6 libxkbcommon0 xdotool xclip espeak-ng libsecret-tools
    ```
 2. Extract the archive:
    ```bash
@@ -233,7 +238,7 @@ You can configure an API key in the application Settings window or set environme
 ## Build from Source
 
 ### Prerequisites
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or later.
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 10.0.405 or a later stable patch in the 10.0.4xx band. Run `dotnet --version` in the checkout to verify [global.json](global.json).
 - Git client.
 
 ### Procedure (Bash / Linux / macOS)
@@ -264,8 +269,8 @@ You can configure an API key in the application Settings window or set environme
 Compile and package the Rewordly single-file executable for Windows.
 
 #### Prerequisites
-- Windows 10 (64-bit) or Windows 11.
-- .NET 8.0 SDK or later.
+- A supported Windows version as listed above.
+- The .NET 10 SDK specified in [global.json](global.json).
 
 #### Procedure
 1. Open PowerShell.
@@ -317,26 +322,37 @@ Compile and package the Rewordly single-file executable for Windows.
 
 ## Releasing
 
-Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml). One run tests the code, builds all six targets, creates the `vX.Y.Z` tag, publishes a GitHub Release with the archives and checksums, and pushes the `Rewordly.Core` NuGet package to GitHub Packages.
+The [Release workflow](.github/workflows/release.yml) defaults to a **read-only dry run** for manual runs. It runs the solution tests and verifies six archives, checksums, release notes, and the Core package. Only the publication job has write permissions.
 
-### Procedure
+### Verify a release without publishing
 
-1. Under `## [Unreleased]` in `CHANGELOG.md`, list what changed, then commit and push to `main`. That section becomes the top of the release notes, followed by the notes GitHub generates from merged pull requests.
-2. Start the release with one of these methods:
-   - **GitHub website:** **Actions** › **Release** › **Run workflow**, then choose `major`, `minor` or `patch`.
-   - **GitHub CLI:**
-     ```bash
-     gh workflow run release.yml -f bump=major    # 2.4.1 -> 3.0.0, for breaking or major changes
-     gh workflow run release.yml -f bump=minor    # 2.4.1 -> 2.5.0, for new features
-     gh workflow run release.yml -f bump=patch    # 2.4.1 -> 2.4.2, for fixes
-     gh workflow run release.yml -f tag_name=v3.0.0-beta.1   # exact version; a "-suffix" marks it as a pre-release
-     ```
-   - **Git tag:** `git tag v3.0.0 && git push origin v3.0.0`.
-3. Nothing else to do. After the release is published, the workflow commits `chore(release): vX.Y.Z` to `main`. That commit updates the version in this README (download names and commands), in both `.csproj` files and in `packaging/Info.plist`, and turns `## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - date` under a new empty `## [Unreleased]`. Pre-releases skip this step. Run `git pull` afterwards. Locally, `./packaging/stamp-version.sh X.Y.Z` makes the same edits.
+1. Add release notes under `## [Unreleased]` in `CHANGELOG.md`.
+2. Check the Core version in `src/Rewordly.Core/Rewordly.Core.csproj`. Increase it when the package changes.
+3. Select **Actions › Release › Run workflow**.
+4. Choose a desktop version bump or enter an unused version, such as `v2.3.0`.
+5. Leave **Publish the verified release and Core package** unchecked.
+6. Review the job log for all six verified archives and the package consumer test.
 
-The new version is the latest `v*` tag plus the bump you choose. If no tag exists yet, the first release uses the `<Version>` in `src/Rewordly.Desktop/Rewordly.Desktop.csproj` (currently 2.2.0). The run stops if the tag already exists.
+For the same dry run from GitHub CLI, use `gh workflow run release.yml -f bump=minor`. No tag, artifact upload, release, package push, or commit occurs in this mode.
+
+For local verification on Linux, install the SDK, `rcodesign` 0.29.0, Python 3, `file`, `zip`, `unzip`, `tar`, and GNU core utilities. Run the following commands from the repository root.
+
+```bash
+dotnet test Rewordly.sln -c Release
+bash packaging/verify-release.sh 2.3.0
+```
+
+Each run creates a separate directory under `build/`. The Linux check inspects the ad hoc signature and the signed metadata hashes. Use **CI › Run workflow › all_os** for Windows and macOS tests and native Mac bundle signing checks. This option uses GitHub-hosted runner minutes.
+
+### Publish an approved release
+
+Selecting **Publish the verified release and Core package** or pushing a `v*` version tag starts publication after verification. This also applies to prereleases. A desktop prerelease suffix also applies to the Core package.
+
+For a stable release, the workflow updates the README, Desktop project, `Info.plist`, and changelog on `main`. It preserves the independent Core version. Prereleases skip this commit.
 
 ### Using the Rewordly.Core package
+
+Core 3.0.0 targets `net10.0` only. Apps targeting .NET 8 must upgrade before using Core 3.x. Desktop and Core use independent version numbers.
 
 `Rewordly.Core` (prompt templates, settings and AI provider clients) is published to [GitHub Packages](https://github.com/GeekLord?tab=packages&repo_name=Rewordly). GitHub Packages requires sign-in even for public packages, so you need a personal access token with the `read:packages` scope:
 
@@ -363,6 +379,7 @@ dotnet add package Rewordly.Core
 │   ├── package.sh            # Linux/macOS bash packaging script
 │   ├── publish.ps1           # Windows PowerShell publish script
 │   ├── publish.sh            # Linux/macOS bash publish script
+│   ├── verify-release.sh     # Local release verification without publication
 │   ├── stamp-version.sh      # Writes a released version into README, csproj, Info.plist, CHANGELOG
 │   └── rewordly.desktop      # Linux XDG desktop entry
 ├── prompts/                  # Contributable prompt templates (AI agent prompt variants)
@@ -382,6 +399,7 @@ dotnet add package Rewordly.Core
 │   └── Rewordly.Tests/       # Unit tests for core logic and HTTP mocks
 ├── CHANGELOG.md              # Version history
 ├── CONTRIBUTING.md           # Contribution guidelines
+├── global.json               # .NET SDK selection
 ├── LICENSE                   # MIT License
 ├── README.md                 # Project documentation
 ├── Rewordly.sln              # Visual Studio solution file
